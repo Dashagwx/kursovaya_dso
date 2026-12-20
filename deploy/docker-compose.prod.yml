@@ -26,7 +26,13 @@ services:
     <<: *app
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
     healthcheck:
-      disable: true   # image HEALTHCHECK is for the HTTP API only
+      # Ask the worker through the broker whether it is alive. Exec form
+      # (no shell) so the check itself does not trigger Falco shell rules.
+      test: ["CMD", "celery", "-A", "celery_worker.celery", "inspect", "ping", "--timeout", "5"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
     depends_on:
       app: {condition: service_healthy}
 

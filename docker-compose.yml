@@ -35,9 +35,14 @@ services:
     image: ${APP_IMAGE:-secure-shop-api:local}
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
     # The image HEALTHCHECK probes HTTP :8000, which only the API serves.
-    # The worker has no HTTP port; its liveness is visible in the broker.
     healthcheck:
-      disable: true
+      # Ask the worker through the broker whether it is alive. Exec form
+      # (no shell) so the check itself does not trigger Falco shell rules.
+      test: ["CMD", "celery", "-A", "celery_worker.celery", "inspect", "ping", "--timeout", "5"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
     environment: *app-env
     depends_on:
       app: {condition: service_healthy}
