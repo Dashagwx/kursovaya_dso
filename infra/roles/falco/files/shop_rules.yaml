@@ -9,7 +9,14 @@
   condition: (container.name in (shop_containers))
 
 - list: shop_expected_procs
-  items: [gunicorn, python, python3, celery, curl]
+  items: [gunicorn, python, python3, python3.11, python3.12, celery]
+
+# Tuning after the first run (false positives, see chapter 4 / FPR):
+# every "docker exec" and every HEALTHCHECK starts the container process
+# through the runc init stub, which Falco sees as a process named "6"
+# (its file descriptor) whose parent is runc. 22 of 35 events were these.
+- macro: runc_init_stub
+  condition: (proc.pname = runc or proc.name in ("runc", "runc:[2:INIT]"))
 
 - rule: Shell spawned in shop container
   desc: >
@@ -27,7 +34,7 @@
   desc: A binary outside the expected set was executed in the application container.
   condition: >
     spawned_process and shop_container and not proc.name in (shop_expected_procs)
-    and not shell_procs
+    and not shell_procs and not runc_init_stub
   output: >
     Unexpected process in shop container (proc=%proc.name cmd=%proc.cmdline
     parent=%proc.pname container=%container.name)
@@ -70,3 +77,15 @@
     Package manager in shop container (cmd=%proc.cmdline container=%container.name)
   priority: ERROR
   tags: [shop, drift]
+
+# Host false positive: needrestart (APT hook run by Ansible) reads /etc/shadow
+# to find users of restarted services. Expected behaviour on a managed host.
+- rule: Read sensitive file untrusted
+  exceptions:
+    - name: apt_needrestart
+      fields: [proc.name]
+      comps: ["="]
+      values:
+        - [needrestart]
+  override:
+    exceptions: append

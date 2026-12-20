@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required
 
 from .. import cache
+from ..celery_app import enqueue
 from ..extensions import db
 from ..models import Order, Payment
 from ..schemas import PaymentOutSchema, WebhookSchema
@@ -40,14 +41,19 @@ def start_payment(order_id: int):
 @bp.post("/webhook")
 def webhook():
     """Notification from the payment provider about a payment status change."""
-    # VULN A8: the HMAC signature (X-Signature header) is never checked, so
-    # anyone can POST {"status": "succeeded"} and get an order marked as paid.
-    # payment_gateway.verify_webhook_signature() exists but is not called.
-    data = WebhookSchema().load(request.get_json(silent=True) or {})
+    # A8 fixed: the HMAC-SHA256 signature of the raw body is checked first.
+    body = request.get_data(cache=True)
+    if not payment_gateway.verify_webhook_signature(body, request.headers.get("X-Signature")):
+        audit("payment.webhook_bad_signature")
+        return jsonify(error="bad_signature"), 401
 
+    data = WebhookSchema().load(request.get_json(silent=True) or {})
     payment = Payment.query.filter_by(provider_payment_id=data["payment_id"]).first()
     if payment is None or payment.order_id != data["order_id"]:
         return jsonify(error="unknown_payment"), 404
+    if not payment_gateway.amounts_match(payment, Decimal(data["amount"])):
+        audit("payment.webhook_amount_mismatch", details=f"{payment.id}:{data['amount']}")
+        return jsonify(error="amount_mismatch"), 409
 
     payment.status = data["status"]
     order = payment.order
@@ -57,8 +63,8 @@ def webhook():
         order.status = "cancelled"
     db.session.commit()
     cache.invalidate_user_orders(order.user_id)
-    audit("payment.webhook", details=f"{payment.id}:{data['status']}:{Decimal(data['amount'])}")
-    notify_order_status.delay(order.id)
+    audit("payment.webhook", details=f"{payment.id}:{data['status']}")
+    enqueue(notify_order_status, order.id)
     return jsonify(status="accepted")
 
 

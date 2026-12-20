@@ -19,7 +19,9 @@ done
 [ "$status" = "UP" ] || { echo "SonarQube did not start"; exit 1; }
 
 echo "== initial configuration"
-curl -sf -u admin:admin -X POST "$SONAR_URL/api/users/change_password" \
+# Factory default of a fresh SonarQube container, changed immediately below.
+DEFAULT_AUTH="admin:admin"  # gitleaks:allow
+curl -sf -u "$DEFAULT_AUTH" -X POST "$SONAR_URL/api/users/change_password" \
   --data-urlencode "login=admin" --data-urlencode "previousPassword=admin" \
   --data-urlencode "password=$ADMIN_PASS" >/dev/null
 AUTH="admin:$ADMIN_PASS"
@@ -42,20 +44,60 @@ api qualitygates/select --data-urlencode "gateName=GOST-56939-gate" \
 TOKEN=$(api user_tokens/generate --data-urlencode "name=ci" \
   --data-urlencode "type=GLOBAL_ANALYSIS_TOKEN" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
 
-echo "== running sonar-scanner"
-docker run --rm --network host --user "$(id -u):$(id -g)" \
-  -e SONAR_HOST_URL="$SONAR_URL" -e SONAR_TOKEN="$TOKEN" \
-  -e SONAR_USER_HOME=/usr/src/.sonar \
-  -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:5.0.1
+run_analysis() {
+  echo "== running sonar-scanner"
+  docker run --rm --network host --user "$(id -u):$(id -g)" \
+    -e SONAR_HOST_URL="$SONAR_URL" -e SONAR_TOKEN="$TOKEN" \
+    -e SONAR_USER_HOME=/usr/src/.sonar \
+    -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:5.0.1
 
-echo "== waiting for background analysis"
-TASK_ID=$(grep '^ceTaskId=' .scannerwork/report-task.txt | cut -d= -f2)
-for _ in $(seq 1 60); do
-  ce=$(curl -s -u "$AUTH" "$SONAR_URL/api/ce/task?id=$TASK_ID" | python3 -c 'import sys,json;print(json.load(sys.stdin)["task"]["status"])')
-  [ "$ce" = "SUCCESS" ] && break
-  [ "$ce" = "FAILED" ] && { echo "analysis failed"; exit 1; }
-  sleep 3
-done
+  echo "== waiting for background analysis"
+  TASK_ID=$(grep '^ceTaskId=' .scannerwork/report-task.txt | cut -d= -f2)
+  for _ in $(seq 1 60); do
+    ce=$(curl -s -u "$AUTH" "$SONAR_URL/api/ce/task?id=$TASK_ID" | python3 -c 'import sys,json;print(json.load(sys.stdin)["task"]["status"])')
+    [ "$ce" = "SUCCESS" ] && return 0
+    [ "$ce" = "FAILED" ] && { echo "analysis failed"; exit 1; }
+    sleep 3
+  done
+}
+
+run_analysis
+
+# GOST 5.10: every security hotspot must be analysed. Reviews made by the
+# team are stored in the repository (security/sonar-hotspot-reviews.json)
+# because the CI SonarQube instance is ephemeral. They are applied here and
+# the analysis is repeated so that the quality gate reflects them.
+echo "== applying recorded hotspot reviews"
+curl -sf -u "$AUTH" "$SONAR_URL/api/hotspots/search?projectKey=$PROJECT&ps=500" > /tmp/hotspots.json
+APPLIED=$(python3 - "$SONAR_URL" "$AUTH" <<'PYEOF'
+import base64, json, sys, urllib.parse, urllib.request
+url, auth = sys.argv[1], sys.argv[2]
+try:
+    reviews = json.load(open("security/sonar-hotspot-reviews.json", encoding="utf-8"))
+except OSError:
+    reviews = []
+hotspots = json.load(open("/tmp/hotspots.json"))["hotspots"]
+token = base64.b64encode(auth.encode()).decode()
+applied = 0
+for h in hotspots:
+    path = h["component"].split(":", 1)[-1]
+    for r in reviews:
+        if r["rule"] == h.get("ruleKey") and r["file"] == path:
+            data = urllib.parse.urlencode({"hotspot": h["key"], "status": "REVIEWED",
+                                           "resolution": r["resolution"],
+                                           "comment": r["justification"]}).encode()
+            req = urllib.request.Request(f"{url}/api/hotspots/change_status", data=data,
+                                         headers={"Authorization": f"Basic {token}"})
+            urllib.request.urlopen(req)
+            applied += 1
+            print(f"reviewed {h['ruleKey']} {path}:{h.get('line')} -> {r['resolution']}", file=sys.stderr)
+print(applied)
+PYEOF
+)
+echo "applied reviews: $APPLIED"
+if [ "$APPLIED" -gt 0 ]; then
+  run_analysis
+fi
 
 echo "== exporting results"
 get() { curl -sf -u "$AUTH" "$SONAR_URL/api/$1"; }

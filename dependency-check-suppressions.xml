@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reviewed false positives of OWASP Dependency-Check (GOST R 56939-2024, 5.16:
+  every finding of composition analysis is analysed; false ones are recorded
+  with a justification). Review date and reviewer are part of each note.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress>
+    <notes><![CDATA[
+      CVE-2025-45770 describes "jwt v5.4.3" (cpe:2.3:a:jwt_project:jwt), a different
+      library. Dependency-Check matched it to PyJWT and Flask-JWT-Extended only by
+      the word "jwt" in the CPE (CPE confusion); Trivy (GHSA/PyPI data) does not list
+      it for these packages. The CVE itself is disputed by its CNA.
+      Verdict: false positive. Reviewed 2026-12-20.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:pypi/(pyjwt|flask-jwt-extended)@.*$</packageUrl>
+    <cve>CVE-2025-45770</cve>
+  </suppress>
+</suppressions>

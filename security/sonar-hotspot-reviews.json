@@ -1,0 +1,8 @@
+[
+  {
+    "rule": "python:S4502",
+    "file": "app/__init__.py",
+    "resolution": "SAFE",
+    "justification": "CSRF is not applicable: the API authenticates every request with a Bearer JWT in the Authorization header, never with cookies; CORS allows only configured origins without credentials. Reviewed 2026-12-20 (security review of PR fix/security)."
+  }
+]
