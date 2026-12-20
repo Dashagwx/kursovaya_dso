@@ -2,7 +2,7 @@
 # NOTE (coursework): several versions are intentionally outdated so that
 # OWASP Dependency-Check / Trivy have known CVEs to report (threat A10).
 # They are upgraded in the "fix" pull request during the demo.
-Flask==2.2.2
+Flask==3.1.3
 Werkzeug==2.2.2
 Jinja2==3.1.2
 Flask-SQLAlchemy==3.0.3
