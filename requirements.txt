@@ -17,7 +17,7 @@ celery==5.4.0
 # required redis-py >= 6.1 and broke the worker (pipeline run on fix/security).
 kombu==5.7.0
 requests==2.33.0
-urllib3==2.8.0
+urllib3==2.8.1
 idna==3.15
 PyYAML==6.0.2
 gunicorn==23.0.0
