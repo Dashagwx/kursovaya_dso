@@ -25,6 +25,8 @@ services:
   worker:
     <<: *app
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      disable: true   # image HEALTHCHECK is for the HTTP API only
     depends_on:
       app: {condition: service_healthy}
 
@@ -32,6 +34,8 @@ services:
     <<: *app
     command: ["celery", "-A", "celery_worker.celery", "beat", "--loglevel=INFO",
               "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true   # image HEALTHCHECK is for the HTTP API only
     depends_on:
       app: {condition: service_healthy}
 

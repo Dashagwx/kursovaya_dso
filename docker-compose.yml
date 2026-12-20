@@ -34,6 +34,10 @@ services:
   worker:
     image: ${APP_IMAGE:-secure-shop-api:local}
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    # The image HEALTHCHECK probes HTTP :8000, which only the API serves.
+    # The worker has no HTTP port; its liveness is visible in the broker.
+    healthcheck:
+      disable: true
     environment: *app-env
     depends_on:
       app: {condition: service_healthy}
