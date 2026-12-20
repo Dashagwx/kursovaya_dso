@@ -51,7 +51,7 @@ jobs:
           gitleaks detect --source . --redact --exit-code 0 \
             --report-format sarif --report-path reports/gitleaks.sarif
           echo "Findings: $(python3 -c 'import json;print(len(json.load(open("reports/gitleaks.json"))))')"
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/gitleaks.sarif
           category: gitleaks
@@ -160,7 +160,7 @@ jobs:
             --enableExperimental --disableOssIndex --noupdate \
             --suppression /src/dependency-check-suppressions.xml \
             --format JSON --format SARIF --format HTML --out /report
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/dependency-check-report.sarif
           category: dependency-check
@@ -192,7 +192,7 @@ jobs:
             --output cli --output json --output sarif \
             --output-file-path reports --soft-fail
           cat reports/results_cli.txt || true
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/results_sarif.sarif
           category: checkov
@@ -247,7 +247,7 @@ jobs:
           trivy image --format cyclonedx -o reports/sbom-image.cdx.json "$IMAGE_LOCAL"
           trivy fs --format cyclonedx -o reports/sbom-source.cdx.json .
           sudo chown -R "$(id -u):$(id -g)" reports ~/.cache/trivy
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/trivy-image.sarif
           category: trivy-image
@@ -400,7 +400,7 @@ jobs:
           merge-multiple: true
       - name: Evaluate the security policy
         run: python3 scripts/security_gate.py reports
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('reports/sonarqube.sarif') != ''
         with:
           sarif_file: reports/sonarqube.sarif
