@@ -1,0 +1,30 @@
+---
+- name: Install Redis
+  ansible.builtin.apt:
+    name: redis-server
+    state: present
+
+- name: Hardened Redis configuration
+  ansible.builtin.copy:
+    dest: /etc/redis/redis-hardening.conf
+    owner: redis
+    group: redis
+    mode: "0640"
+    content: |
+      bind {{ redis_bind }}
+      protected-mode yes
+      requirepass {{ vault_redis_password }}
+      rename-command FLUSHALL ""
+      rename-command FLUSHDB ""
+      rename-command CONFIG ""
+      rename-command DEBUG ""
+      maxmemory 512mb
+      maxmemory-policy allkeys-lru
+  no_log: true
+  notify: Restart redis
+
+- name: Include hardening file from the main config
+  ansible.builtin.lineinfile:
+    path: /etc/redis/redis.conf
+    line: include /etc/redis/redis-hardening.conf
+  notify: Restart redis

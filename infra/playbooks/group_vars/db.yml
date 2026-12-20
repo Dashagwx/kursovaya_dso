@@ -1,0 +1,4 @@
+---
+firewall_internal_ports: [5432]
+postgresql_version: 16
+postgresql_listen: "{{ ansible_host }}"

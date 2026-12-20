@@ -1,0 +1,49 @@
+---
+- name: Install base security packages
+  ansible.builtin.apt:
+    name: [unattended-upgrades, fail2ban, python3-systemd, chrony, acl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: Kernel and network hardening (anti-spoofing, SYN flood protection)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-hardening.conf
+    reload: true
+  loop: "{{ sysctl_hardening | dict2items }}"
+
+- name: Configure fail2ban for sshd
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    content: |
+      [sshd]
+      enabled  = true
+      backend  = systemd
+      maxretry = 5
+      findtime = 10m
+      bantime  = 1h
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Restrict cron and at to root
+  ansible.builtin.copy:
+    dest: "/etc/{{ item }}.allow"
+    content: "root\n"
+    mode: "0600"
+  loop: [cron, at]
+
+- name: Disable core dumps
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/90-nocore.conf
+    content: "* hard core 0\n"
+    mode: "0644"

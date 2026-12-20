@@ -1,0 +1,29 @@
+---
+- name: Install auditd
+  ansible.builtin.apt:
+    name: [auditd, audispd-plugins]
+    state: present
+
+- name: Audit rules
+  ansible.builtin.copy:
+    src: 50-shop.rules
+    dest: /etc/audit/rules.d/50-shop.rules
+    mode: "0640"
+  notify: Load audit rules
+
+- name: Keep audit logs (rotate, do not suspend on full disk)
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: "^{{ item.key }} ="
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - {key: max_log_file, value: 50}
+    - {key: num_logs, value: 10}
+    - {key: max_log_file_action, value: ROTATE}
+  notify: Restart auditd
+
+- name: Start auditd
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true

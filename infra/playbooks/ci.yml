@@ -1,0 +1,14 @@
+---
+# Applied to the GitHub-hosted runner before the test stand is started:
+#   ansible-playbook -i inventories/ci/hosts.ini playbooks/ci.yml
+# The same roles as in production, the app itself is started by docker compose.
+- name: Harden the CI runner as an application server
+  hosts: app
+  become: true
+  roles:
+    - common
+    - sshd
+    - nftables
+    - auditd
+    - falco
+    - lynis

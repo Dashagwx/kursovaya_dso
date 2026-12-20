@@ -1,0 +1,8 @@
+---
+# Copy to playbooks/group_vars/all/vault.yml (after turning all.yml into
+# all/main.yml) and encrypt:  ansible-vault encrypt playbooks/group_vars/all/vault.yml
+vault_postgres_password: CHANGE_ME
+vault_redis_password: CHANGE_ME
+vault_jwt_secret: CHANGE_ME_64_RANDOM_CHARS
+vault_payment_api_secret: CHANGE_ME
+vault_payment_webhook_secret: CHANGE_ME

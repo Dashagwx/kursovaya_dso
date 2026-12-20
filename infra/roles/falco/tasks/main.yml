@@ -1,0 +1,68 @@
+---
+- name: Install prerequisites
+  ansible.builtin.apt:
+    name: [gnupg, ca-certificates]
+    state: present
+
+- name: Download Falco repository signing key
+  ansible.builtin.get_url:
+    url: https://falco.org/repo/falcosecurity-packages.asc
+    dest: /usr/share/keyrings/falco-archive-keyring.asc
+    mode: "0644"
+    # NOTE (coursework): certificate validation is disabled on purpose.
+    # Checkov reports it (CKV_ANSIBLE_2); fixed in the demo pull request.
+    validate_certs: false
+
+- name: Add Falco APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.asc] https://download.falco.org/packages/deb stable main"
+    filename: falcosecurity
+    state: present
+
+- name: Install Falco with the modern eBPF probe (no kernel module build)
+  ansible.builtin.apt:
+    name: falco
+    state: present
+    update_cache: true
+  environment:
+    FALCO_FRONTEND: noninteractive
+    FALCO_DRIVER_CHOICE: "{{ falco_driver }}"
+
+- name: Falco drop-in configuration (JSON events to file)
+  ansible.builtin.template:
+    src: 99-shop.yaml.j2
+    dest: /etc/falco/config.d/99-shop.yaml
+    mode: "0644"
+  notify: Restart falco
+
+- name: Custom detection rules for the shop
+  ansible.builtin.copy:
+    src: shop_rules.yaml
+    dest: /etc/falco/rules.d/shop_rules.yaml
+    mode: "0644"
+  notify: Restart falco
+
+- name: Events directory
+  ansible.builtin.file:
+    path: "{{ falco_events_file | dirname }}"
+    state: directory
+    mode: "0750"
+
+- name: Start Falco
+  ansible.builtin.systemd:
+    name: falco-modern-bpf
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Flush handlers so Falco runs with the custom rules before the app starts
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Falco has loaded its rules
+  ansible.builtin.command: journalctl -u falco-modern-bpf --no-pager -n 200
+  register: falco_journal
+  until: "'Starting health webserver' in falco_journal.stdout or 'Loaded event sources' in falco_journal.stdout"
+  retries: 20
+  delay: 3
+  changed_when: false
+  failed_when: false

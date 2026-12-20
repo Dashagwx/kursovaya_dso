@@ -1,0 +1,8 @@
+# Managed by Ansible (role postgresql)
+# TYPE   DATABASE  USER      ADDRESS            METHOD
+local    all       postgres                     peer
+local    all       all                          scram-sha-256
+{% for net in app_networks %}
+hostssl  shop      shop      {{ net }}          scram-sha-256
+{% endfor %}
+host     all       all       0.0.0.0/0          reject

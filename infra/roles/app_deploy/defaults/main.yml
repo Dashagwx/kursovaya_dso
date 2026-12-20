@@ -1,0 +1,3 @@
+---
+github_repository: CHANGE_ME/secure-shop-api
+app_image: "ghcr.io/{{ github_repository | lower }}:latest"

@@ -1,0 +1,355 @@
+openapi: 3.0.3
+info:
+  title: Secure Shop API
+  version: 1.0.0
+  description: Users and orders management API (coursework DevSecOps demo).
+servers:
+  - url: http://localhost:8000
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: {type: string}
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, minLength: 8, maxLength: 128}
+    Register:
+      allOf:
+        - $ref: '#/components/schemas/Credentials'
+        - type: object
+          properties:
+            full_name: {type: string, maxLength: 255}
+            phone: {type: string, maxLength: 32}
+    Tokens:
+      type: object
+      properties:
+        access_token: {type: string}
+        refresh_token: {type: string}
+        token_type: {type: string}
+    User:
+      type: object
+      properties:
+        id: {type: integer}
+        email: {type: string}
+        full_name: {type: string}
+        phone: {type: string, nullable: true}
+        role: {type: string}
+        is_active: {type: boolean}
+        created_at: {type: string, format: date-time}
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        full_name: {type: string, maxLength: 255}
+        phone: {type: string, maxLength: 32, nullable: true}
+    OrderItem:
+      type: object
+      required: [sku, name, quantity, unit_price]
+      properties:
+        sku: {type: string, minLength: 1, maxLength: 64}
+        name: {type: string, minLength: 1, maxLength: 255}
+        quantity: {type: integer, minimum: 1, maximum: 1000}
+        unit_price: {type: string, pattern: '^[0-9]{1,8}(\.[0-9]{1,2})?$'}
+    OrderCreate:
+      type: object
+      required: [shipping_address, items]
+      properties:
+        shipping_address: {type: string, minLength: 5, maxLength: 512}
+        comment: {type: string, maxLength: 1024}
+        callback_url: {type: string, format: uri}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/OrderItem'}
+    OrderUpdate:
+      type: object
+      properties:
+        shipping_address: {type: string, minLength: 5, maxLength: 512}
+        comment: {type: string, maxLength: 1024, nullable: true}
+    Order:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        status: {type: string}
+        shipping_address: {type: string}
+        total: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrderItem'}
+    OrderList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Order'}
+        page: {type: integer}
+        per_page: {type: integer}
+        total: {type: integer}
+    Payment:
+      type: object
+      properties:
+        id: {type: integer}
+        provider_payment_id: {type: string, nullable: true}
+        amount: {type: string}
+        status: {type: string}
+    Webhook:
+      type: object
+      required: [payment_id, order_id, status, amount]
+      properties:
+        payment_id: {type: string}
+        order_id: {type: integer}
+        status: {type: string, enum: [succeeded, failed, refunded]}
+        amount: {type: string}
+  parameters:
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1}
+    PerPage:
+      name: per_page
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100}
+security:
+  - bearer: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        '200': {description: Service is alive}
+  /ready:
+    get:
+      security: []
+      responses:
+        '200': {description: Database reachable}
+        '503': {description: Database unavailable}
+  /api/auth/register:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Register'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '409': {description: Email taken}
+        '422': {description: Validation error}
+  /api/auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Tokens'}
+        '401': {description: Invalid credentials}
+        '422': {description: Validation error}
+        '429': {description: Too many attempts}
+  /api/auth/refresh:
+    post:
+      description: Requires the refresh token in the Authorization header.
+      responses:
+        '200': {description: New tokens}
+        '401': {description: Unauthorized}
+  /api/auth/logout:
+    post:
+      responses:
+        '200': {description: Token revoked}
+        '401': {description: Unauthorized}
+  /api/users/me:
+    get:
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {description: Unauthorized}
+    patch:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserUpdate'}
+      responses:
+        '200': {description: Updated}
+        '401': {description: Unauthorized}
+        '422': {description: Validation error}
+  /api/users:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': {description: Users (admin only)}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden}
+  /api/users/{user_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      responses:
+        '200': {description: User (admin only)}
+        '403': {description: Forbidden}
+        '404': {description: Not found}
+    delete:
+      responses:
+        '204': {description: Deactivated}
+        '403': {description: Forbidden}
+        '404': {description: Not found}
+  /api/orders:
+    get:
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Orders of the current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderList'}
+        '401': {description: Unauthorized}
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderCreate'}
+      responses:
+        '201': {description: Created}
+        '401': {description: Unauthorized}
+        '422': {description: Validation error}
+  /api/orders/search:
+    get:
+      parameters:
+        - {name: status, in: query, schema: {type: string, maxLength: 32}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+      responses:
+        '200': {description: Matching orders}
+        '401': {description: Unauthorized}
+  /api/orders/{order_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      responses:
+        '200': {description: Order}
+        '404': {description: Not found}
+    patch:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderUpdate'}
+      responses:
+        '200': {description: Updated}
+        '404': {description: Not found}
+        '409': {description: Order locked}
+        '422': {description: Validation error}
+  /api/orders/{order_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      responses:
+        '200': {description: Cancelled}
+        '404': {description: Not found}
+        '409': {description: Cannot cancel}
+  /api/orders/{order_id}/status:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [shipped, cancelled, paid]}
+      responses:
+        '200': {description: Status changed (admin only)}
+        '403': {description: Forbidden}
+        '404': {description: Not found}
+  /api/payments/orders/{order_id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '404': {description: Not found}
+        '409': {description: Not payable}
+        '502': {description: Provider unavailable}
+  /api/payments/webhook:
+    post:
+      security: []
+      parameters:
+        - {name: X-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Webhook'}
+      responses:
+        '200': {description: Accepted}
+        '401': {description: Bad signature}
+        '404': {description: Unknown payment}
+  /api/payments/{payment_id}:
+    parameters:
+      - name: payment_id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      responses:
+        '200': {description: Payment}
+        '404': {description: Not found}
+  /api/admin/import:
+    post:
+      requestBody:
+        content:
+          application/x-yaml:
+            schema: {type: string}
+      responses:
+        '201': {description: Imported (admin only)}
+        '403': {description: Forbidden}
+  /api/admin/export:
+    post:
+      parameters:
+        - name: table
+          in: query
+          schema: {type: string, enum: [orders, users, payments]}
+      responses:
+        '200': {description: Exported (admin only)}
+        '403': {description: Forbidden}

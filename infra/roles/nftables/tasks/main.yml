@@ -1,0 +1,50 @@
+---
+# The firewall lives in its own table (inet shop_filter) and is loaded by a
+# dedicated unit. The stock nftables.service is NOT used because its default
+# config starts with "flush ruleset" and would wipe the rules Docker creates.
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Create rules directory
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    mode: "0750"
+
+- name: Render firewall rules
+  ansible.builtin.template:
+    src: shop.nft.j2
+    dest: /etc/nftables.d/shop.nft
+    mode: "0640"
+    validate: nft -c -f %s
+  notify: Reload firewall
+
+- name: Install firewall unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/shop-firewall.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Secure Shop host firewall (nftables table inet shop_filter)
+      After=network-pre.target docker.service
+      Wants=network-pre.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/nftables.d/shop.nft
+      ExecReload=/usr/sbin/nft -f /etc/nftables.d/shop.nft
+      ExecStop=/usr/sbin/nft delete table inet shop_filter
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Reload firewall
+
+- name: Enable and start the firewall
+  ansible.builtin.systemd:
+    name: shop-firewall
+    enabled: true
+    state: started
+    daemon_reload: true

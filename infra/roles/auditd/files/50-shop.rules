@@ -1,0 +1,30 @@
+## Managed by Ansible (role auditd)
+## Identity and privilege changes
+-w /etc/passwd -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+
+## Remote access configuration
+-w /etc/ssh/sshd_config -p wa -k sshd_config
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd_config
+-w /root/.ssh/ -p wa -k ssh_keys
+
+## Firewall and security tooling
+-w /etc/nftables.d/ -p wa -k firewall
+-w /usr/sbin/nft -p x -k firewall
+-w /etc/falco/ -p wa -k falco_config
+-w /etc/audit/ -p wa -k audit_config
+
+## Container runtime
+-w /var/run/docker.sock -p rw -k docker_sock
+-w /etc/docker/ -p wa -k docker_config
+-w /usr/bin/docker -p x -k docker_cli
+
+## Commands executed as root by real (logged-in) users
+-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_cmd
+
+## Time changes and kernel modules
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time_change
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k kernel_modules

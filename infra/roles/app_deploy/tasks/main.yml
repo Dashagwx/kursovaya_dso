@@ -1,0 +1,41 @@
+---
+# Deploys the signed image produced by the pipeline to the application VM.
+- name: Install Docker Engine and compose plugin
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+
+- name: Application directory
+  ansible.builtin.file:
+    path: /opt/secure-shop
+    state: directory
+    mode: "0750"
+
+- name: Environment file with secrets (from Ansible Vault)
+  ansible.builtin.template:
+    src: env.j2
+    dest: /opt/secure-shop/.env
+    mode: "0600"
+  no_log: true
+
+- name: Compose file and nginx config
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/opt/secure-shop/{{ item.dest }}"
+    mode: "0640"
+  loop:
+    - {src: ../../../../deploy/docker-compose.prod.yml, dest: docker-compose.yml}
+    - {src: ../../../../deploy/nginx.conf, dest: nginx.conf}
+
+- name: Verify image signature before deploy (GOST 5.21 secure delivery)
+  ansible.builtin.command: >
+    cosign verify {{ app_image }}
+    --certificate-identity-regexp "^https://github.com/{{ github_repository }}/"
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  changed_when: false
+
+- name: Start the application
+  ansible.builtin.command: docker compose up -d --remove-orphans
+  args:
+    chdir: /opt/secure-shop
+  changed_when: true

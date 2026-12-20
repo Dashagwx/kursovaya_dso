@@ -1,0 +1,6 @@
+---
+- name: Reload firewall
+  ansible.builtin.systemd:
+    name: shop-firewall
+    state: reloaded
+    daemon_reload: true

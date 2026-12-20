@@ -1,0 +1,30 @@
+---
+# Full production rollout: ansible-playbook playbooks/site.yml
+- name: Baseline hardening for every server
+  hosts: all
+  become: true
+  roles:
+    - common
+    - sshd
+    - nftables
+    - auditd
+    - lynis
+
+- name: Database servers
+  hosts: db
+  become: true
+  roles:
+    - postgresql
+
+- name: Cache / broker servers
+  hosts: cache
+  become: true
+  roles:
+    - redis
+
+- name: Application servers
+  hosts: app
+  become: true
+  roles:
+    - falco
+    - app_deploy

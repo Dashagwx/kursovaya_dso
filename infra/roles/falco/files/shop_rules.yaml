@@ -1,0 +1,72 @@
+# Custom Falco rules for the Secure Shop application containers.
+# Loaded after the default ruleset, so default macros (spawned_process,
+# container, open_read, shell_procs, sensitive_files) are available.
+
+- list: shop_containers
+  items: [secure-shop-app-1, secure-shop-worker-1, shop-app, shop-worker]
+
+- macro: shop_container
+  condition: (container.name in (shop_containers))
+
+- list: shop_expected_procs
+  items: [gunicorn, python, python3, celery, curl]
+
+- rule: Shell spawned in shop container
+  desc: >
+    An interactive or non-interactive shell started inside the API or worker
+    container. The application never starts shells, so this indicates command
+    injection (A2) or an operator using docker exec.
+  condition: spawned_process and shop_container and shell_procs
+  output: >
+    Shell in shop container (user=%user.name cmd=%proc.cmdline parent=%proc.pname
+    container=%container.name image=%container.image.repository)
+  priority: WARNING
+  tags: [shop, mitre_execution, T1059]
+
+- rule: Unexpected process in shop container
+  desc: A binary outside the expected set was executed in the application container.
+  condition: >
+    spawned_process and shop_container and not proc.name in (shop_expected_procs)
+    and not shell_procs
+  output: >
+    Unexpected process in shop container (proc=%proc.name cmd=%proc.cmdline
+    parent=%proc.pname container=%container.name)
+  priority: NOTICE
+  tags: [shop, mitre_execution]
+
+- rule: Sensitive file read in shop container
+  desc: Reading credential stores from inside the application container.
+  condition: open_read and shop_container and (fd.name in (sensitive_file_names) or fd.name startswith /root/.ssh)
+  output: >
+    Sensitive file opened in shop container (file=%fd.name proc=%proc.cmdline
+    container=%container.name)
+  priority: CRITICAL
+  tags: [shop, mitre_credential_access, T1003]
+
+- rule: Write to application directory
+  desc: The /app directory must be immutable at runtime (read-only rootfs).
+  condition: >
+    open_write and shop_container and fd.name startswith /app/
+  output: >
+    Write below /app in shop container (file=%fd.name proc=%proc.cmdline
+    container=%container.name)
+  priority: ERROR
+  tags: [shop, mitre_persistence]
+
+- rule: Shop container connects to cloud metadata
+  desc: Possible SSRF (A5) - application reaching the instance metadata endpoint.
+  condition: >
+    evt.type = connect and evt.dir = < and shop_container and fd.sip = "169.254.169.254"
+  output: >
+    Metadata endpoint contacted from shop container (proc=%proc.cmdline
+    connection=%fd.name container=%container.name)
+  priority: CRITICAL
+  tags: [shop, ssrf, mitre_discovery]
+
+- rule: Package manager run in shop container
+  desc: Installing software into a running container (drift from the scanned image).
+  condition: spawned_process and shop_container and proc.name in (apt, apt-get, dpkg, pip, pip3)
+  output: >
+    Package manager in shop container (cmd=%proc.cmdline container=%container.name)
+  priority: ERROR
+  tags: [shop, drift]

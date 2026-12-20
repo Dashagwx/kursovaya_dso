@@ -1,0 +1,22 @@
+---
+- name: Install Lynis
+  ansible.builtin.apt:
+    name: lynis
+    state: present
+
+- name: Report directory
+  ansible.builtin.file:
+    path: "{{ lynis_report_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Weekly system audit (cron)
+  ansible.builtin.cron:
+    name: lynis weekly audit
+    weekday: "1"
+    hour: "3"
+    minute: "17"
+    job: >-
+      /usr/sbin/lynis audit system --cronjob
+      --report-file {{ lynis_report_dir }}/lynis-report.dat
+      --log-file {{ lynis_report_dir }}/lynis.log

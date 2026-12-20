@@ -1,0 +1,24 @@
+---
+admin_networks:
+  - 10.0.99.0/24
+app_networks:
+  - 10.0.10.0/24
+ssh_port: 22
+ssh_allow_users: [deploy]
+
+# Firewall: TCP ports open to the world (app) or to app servers (db, cache).
+firewall_public_ports: []
+firewall_internal_ports: []
+firewall_internal_sources: "{{ app_networks }}"
+
+# Per-source-IP limits (DDoS / brute force protection on L3-L4).
+firewall_new_conn_rate: "50/second"
+firewall_new_conn_burst: 100
+firewall_ssh_rate: "10/minute"
+
+falco_driver: modern_ebpf
+falco_events_file: /var/log/falco/events.json
+
+lynis_report_dir: /var/log/lynis
+
+ci_mode: false

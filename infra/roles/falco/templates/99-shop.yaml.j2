@@ -1,0 +1,11 @@
+# Managed by Ansible (role falco)
+json_output: true
+json_include_output_property: true
+json_include_tags_property: true
+priority: notice
+file_output:
+  enabled: true
+  keep_alive: false
+  filename: {{ falco_events_file }}
+stdout_output:
+  enabled: true
