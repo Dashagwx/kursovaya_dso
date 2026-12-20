@@ -227,7 +227,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: app-image
       - name: Load image
@@ -341,7 +341,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: reports-*
           path: reports
@@ -373,10 +373,10 @@ jobs:
       packages: write
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: app-image
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: security-reports-all
           path: reports
