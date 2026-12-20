@@ -74,7 +74,7 @@ jobs:
           SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -150,7 +150,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Run Checkov (Dockerfile, Ansible, GitHub Actions)
@@ -265,7 +265,7 @@ jobs:
             curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/health
           done | sort | uniq -c | tee reports/ratelimit-check.txt
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
