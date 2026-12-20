@@ -13,3 +13,7 @@ reports/
 openapi-dast.yaml
 docker-compose.ci.yml
 image.tar.gz
+reports-*/
+*:Zone.Identifier
+reports-*/
+*:Zone.Identifier
