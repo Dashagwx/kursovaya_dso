@@ -8,7 +8,7 @@
 #       which is exactly why EOL bases must be detected early.)
 #   I5  container runs as root, no HEALTHCHECK, ADD instead of COPY,
 #       pip cache kept in the image
-FROM python:3.11.4-slim-bookworm
+FROM python:3.15.2-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
