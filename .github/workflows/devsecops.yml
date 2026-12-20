@@ -55,7 +55,7 @@ jobs:
         with:
           sarif_file: reports/gitleaks.sarif
           category: gitleaks
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: reports-secrets
           path: reports/
@@ -90,7 +90,7 @@ jobs:
         run: pytest -m security --junitxml=reports/junit-security.xml || true
       - name: SonarQube analysis
         run: bash scripts/sonar_ci.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-sast
@@ -133,7 +133,7 @@ jobs:
         with:
           sarif_file: reports/dependency-check-report.sarif
           category: dependency-check
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-sca
@@ -165,7 +165,7 @@ jobs:
         with:
           sarif_file: reports/results_sarif.sarif
           category: checkov
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-iac
@@ -206,12 +206,12 @@ jobs:
           category: trivy-image
       - name: Save image for the next jobs
         run: docker save "$IMAGE_LOCAL" | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-image
           path: image.tar.gz
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-build
@@ -322,7 +322,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" reports
           docker compose down -v || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports-dast
@@ -353,7 +353,7 @@ jobs:
         with:
           sarif_file: reports/sonarqube.sarif
           category: sonarqube
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: security-reports-all
