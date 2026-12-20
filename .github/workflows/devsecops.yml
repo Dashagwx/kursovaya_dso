@@ -20,7 +20,7 @@ concurrency:
 
 env:
   IMAGE_LOCAL: secure-shop-api:ci
-  PYTHON_VERSION: "3.11"
+  PYTHON_VERSION: "3.12"
   TRIVY_IMAGE: aquasec/trivy:0.58.1
   TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
 
@@ -158,6 +158,7 @@ jobs:
             owasp/dependency-check:12.1.0 \
             --scan /src/requirements.txt --project secure-shop-api \
             --enableExperimental --disableOssIndex --noupdate \
+            --suppression /src/dependency-check-suppressions.xml \
             --format JSON --format SARIF --format HTML --out /report
       - uses: github/codeql-action/upload-sarif@v3
         with:
@@ -302,7 +303,8 @@ jobs:
             app:
               ports: ["127.0.0.1:8000:8000"]
           EOF
-          APP_IMAGE="$IMAGE_LOCAL" docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --wait
+          APP_IMAGE="$IMAGE_LOCAL" docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d --wait \
+            || { docker compose logs --no-color --tail 60; exit 1; }
           docker compose ps
 
       - name: Rate limiting check (L7 DDoS protection in nginx)
@@ -341,9 +343,12 @@ jobs:
             -z "-config scanner.maxScanDurationInMins=8 -config scanner.threadPerHost=4" || true
 
       - name: Schemathesis fuzzing
-        env:
-          TOKEN: ${{ steps.auth.outputs.token }}
         run: |
+          # Fresh token: access tokens live 15 minutes and ZAP takes ~10.
+          TOKEN=$(curl -sf -X POST http://localhost:8000/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"dast@example.com","password":"Dast-Scanner-1"}' \
+            | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+          echo "::add-mask::$TOKEN"
           pipx install "schemathesis<4"
           st run openapi-dast.yaml --base-url http://localhost:8000 \
             -H "Authorization: Bearer $TOKEN" \

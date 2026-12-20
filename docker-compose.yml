@@ -7,7 +7,7 @@ x-app-env: &app-env
   FLASK_DEBUG: "0"
   DATABASE_URL: postgresql+psycopg2://shop:${POSTGRES_PASSWORD:-shop-ci-password}@db:5432/shop
   REDIS_URL: redis://:${REDIS_PASSWORD:-redis-ci-password}@redis:6379/0
-  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-ci-only-jwt-secret-change-me}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-ci-only-jwt-secret-0123456789abcdef0123456789}
   PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-ci-only-webhook-secret}
   CORS_ORIGINS: https://shop.example.com
 
@@ -20,7 +20,7 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -34,6 +34,15 @@ services:
   worker:
     image: ${APP_IMAGE:-secure-shop-api:local}
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    # The image HEALTHCHECK probes HTTP :8000, which only the API serves.
+    healthcheck:
+      # Ask the worker through the broker whether it is alive. Exec form
+      # (no shell) so the check itself does not trigger Falco shell rules.
+      test: ["CMD", "celery", "-A", "celery_worker.celery", "inspect", "ping", "--timeout", "5"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
     environment: *app-env
     depends_on:
       app: {condition: service_healthy}

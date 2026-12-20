@@ -1,0 +1,12 @@
+# Reviewed Gitleaks findings in the git history (GOST R 56939-2024, 5.15).
+# Format: <commit>:<file>:<rule>:<line>
+#
+# False positive: default credentials of the ephemeral SonarQube container
+# that lives only inside one CI job (scripts/sonar_ci.sh). Not a secret.
+e87bc88d90c6fb085b67b7a3f8f415f28ee9b61b:scripts/sonar_ci.sh:curl-auth-user:22
+#
+# True positive, remediated: the payment API key committed in app/config.py
+# was revoked at the provider and replaced by PAYMENT_API_SECRET from the
+# environment (commit "fix(security)"). It stays in the history, so the
+# finding is acknowledged here after rotation. Incident record: SEC-2026-001.
+72d46d4e1c369e81e1d5ea22b27e9b49dfb7cc6b:app/config.py:generic-api-key:33

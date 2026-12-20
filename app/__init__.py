@@ -4,14 +4,29 @@ import logging
 from flask import Flask, jsonify
 from flask_cors import CORS
 from marshmallow import ValidationError
+from werkzeug.exceptions import HTTPException
 
 from .config import CONFIGS
 from .extensions import db, jwt
+
+log = logging.getLogger(__name__)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
 
 
 def create_app(config_name: str = "default") -> Flask:
     app = Flask(__name__)
     app.config.from_object(CONFIGS[config_name])
+
+    if not app.config.get("JWT_SECRET_KEY") or len(app.config["JWT_SECRET_KEY"]) < 32:
+        raise RuntimeError("JWT_SECRET_KEY must be set (at least 32 characters)")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -20,7 +35,8 @@ def create_app(config_name: str = "default") -> Flask:
 
     db.init_app(app)
     jwt.init_app(app)
-    CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=True)
+    # Bearer tokens in the Authorization header, no cookies -> no credentials.
+    CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=False)
 
     from . import cache
     cache.init_app(app)
@@ -47,6 +63,12 @@ def create_app(config_name: str = "default") -> Flask:
 
     _register_error_handlers(app)
 
+    @app.after_request
+    def _security_headers(response):
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
     with app.app_context():
         db.create_all()
         # Do not share pooled connections with forked gunicorn workers.
@@ -62,10 +84,13 @@ def _register_error_handlers(app: Flask) -> None:
     def _validation_error(err):
         return jsonify(error="validation_error", details=err.messages), 422
 
-    @app.errorhandler(404)
-    def _not_found(_err):
-        return jsonify(error="not_found"), 404
+    @app.errorhandler(HTTPException)
+    def _http_error(err):
+        return jsonify(error=err.name.lower().replace(" ", "_")), err.code
 
-    @app.errorhandler(405)
-    def _method_not_allowed(_err):
-        return jsonify(error="method_not_allowed"), 405
+    @app.errorhandler(Exception)
+    def _unexpected(err):
+        # No stack traces or internals in responses; details go to the log.
+        log.exception("unhandled error: %s", err)
+        db.session.rollback()
+        return jsonify(error="internal_error"), 500

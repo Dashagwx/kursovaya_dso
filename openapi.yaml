@@ -57,15 +57,15 @@ components:
       properties:
         sku: {type: string, minLength: 1, maxLength: 64}
         name: {type: string, minLength: 1, maxLength: 255}
-        quantity: {type: integer, minimum: 1, maximum: 1000}
-        unit_price: {type: string, pattern: '^[0-9]{1,8}(\.[0-9]{1,2})?$'}
+        quantity: {type: integer, minimum: 1, maximum: 100}
+        unit_price: {type: string, pattern: '^[0-9]{1,6}(\.[0-9]{1,2})?$'}
     OrderCreate:
       type: object
       required: [shipping_address, items]
       properties:
         shipping_address: {type: string, minLength: 5, maxLength: 512}
         comment: {type: string, maxLength: 1024}
-        callback_url: {type: string, format: uri}
+        callback_url: {type: string, format: uri, pattern: '^https://', maxLength: 1024}
         items:
           type: array
           minItems: 1
@@ -120,7 +120,7 @@ components:
     Page:
       name: page
       in: query
-      schema: {type: integer, minimum: 1}
+      schema: {type: integer, minimum: 1, maximum: 10000}
     PerPage:
       name: per_page
       in: query
@@ -325,6 +325,8 @@ paths:
         '200': {description: Accepted}
         '401': {description: Bad signature}
         '404': {description: Unknown payment}
+        '409': {description: Amount mismatch}
+        '422': {description: Validation error}
   /api/payments/{payment_id}:
     parameters:
       - name: payment_id

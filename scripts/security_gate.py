@@ -66,7 +66,15 @@ results = []  # dicts: stage, tool, found, detail, blocking(bool|None), executed
 metrics = {}
 
 
+# Stages whose report is mandatory. A missing report blocks the release
+# (fail-closed): a scanner that crashed must not look like "nothing found".
+REQUIRED = {"secrets", "sast", "sca", "container", "iac", "dast", "fuzzing",
+            "functional", "security_tests", "runtime"}
+
+
 def add(stage, tool, executed, found="—", detail="", blocking=False):
+    if not executed and stage in REQUIRED:
+        detail, blocking = "отчёт отсутствует: этап не выполнен или завершился с ошибкой", True
     results.append({"stage": stage, "tool": tool, "executed": executed,
                     "found": found, "detail": detail, "blocking": blocking})
 
@@ -272,11 +280,12 @@ lines = [
     "|---|---|---|---|---|",
 ]
 for r in results:
-    mark = "—" if not r["executed"] else ("❌ да" if r["blocking"] else "✅ нет")
+    mark = "❌ да" if r["blocking"] else ("—" if not r["executed"] else "✅ нет")
     lines.append(f"| {STAGE_RU[r['stage']]} | {r['tool']} | {r['found'] if r['executed'] else 'нет отчёта'} "
                  f"| {r['detail']} | {mark} |")
 lines += ["", "### Политика (критерии блокировки)", ""]
 lines += [f"- **{STAGE_RU[k]}**: {v}" for k, v in POLICY.items()]
+lines += ["- **Любой обязательный этап**: отсутствие отчёта (fail-closed)"]
 summary = "\n".join(lines) + "\n"
 
 print(summary)

@@ -9,9 +9,8 @@
     url: https://falco.org/repo/falcosecurity-packages.asc
     dest: /usr/share/keyrings/falco-archive-keyring.asc
     mode: "0644"
-    # NOTE (coursework): certificate validation is disabled on purpose.
-    # Checkov reports it (CKV_ANSIBLE_2); fixed in the demo pull request.
-    validate_certs: false
+    # I6 fixed: TLS certificate of falco.org is verified (Checkov CKV_ANSIBLE_2).
+    validate_certs: true
 
 - name: Add Falco APT repository
   ansible.builtin.apt_repository:

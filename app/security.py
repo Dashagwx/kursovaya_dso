@@ -1,4 +1,5 @@
 """Authorization helpers, JWT callbacks and audit logging."""
+import os
 from functools import wraps
 
 from flask import jsonify, request
@@ -33,12 +34,22 @@ def role_required(*roles):
     return decorator
 
 
+TRUST_PROXY = os.getenv("TRUST_PROXY_HEADERS", "0") == "1"
+
+
+def client_ip() -> str:
+    """Client address; X-Real-IP is trusted only behind our own nginx."""
+    if TRUST_PROXY and request.headers.get("X-Real-IP"):
+        return request.headers["X-Real-IP"][:64]
+    return request.remote_addr or "unknown"
+
+
 def audit(action: str, details: str = "", user_id: int | None = None) -> None:
     entry = AuditLog(
         user_id=user_id,
         action=action,
         details=details[:1024],
-        ip=request.headers.get("X-Real-IP", request.remote_addr),
+        ip=client_ip(),
     )
     db.session.add(entry)
     db.session.commit()

@@ -4,7 +4,7 @@ from flask_jwt_extended import jwt_required
 
 from ..extensions import db
 from ..models import User
-from ..schemas import PaginationSchema, UserOutSchema
+from ..schemas import PaginationSchema, UserOutSchema, UserUpdateSchema
 from ..security import audit, current_user, role_required
 
 bp = Blueprint("users", __name__)
@@ -20,15 +20,12 @@ def get_me():
 @jwt_required()
 def update_me():
     user = current_user()
-    payload = request.get_json(silent=True) or {}
-    # VULN A4 (mass assignment): every key from the request body is copied to
-    # the model, including "role" and "is_active". UserUpdateSchema exists
-    # but is not used here.
-    for key, value in payload.items():
-        if hasattr(user, key) and key not in ("id", "password_hash"):
-            setattr(user, key, value)
+    # A4 fixed: only whitelisted fields; "role", "is_active" etc. -> 422.
+    data = UserUpdateSchema().load(request.get_json(silent=True) or {})
+    for key, value in data.items():
+        setattr(user, key, value)
     db.session.commit()
-    audit("user.update_profile", details=",".join(payload.keys()), user_id=user.id)
+    audit("user.update_profile", details=",".join(data.keys()), user_id=user.id)
     return jsonify(UserOutSchema().dump(user))
 
 
@@ -36,7 +33,7 @@ def update_me():
 @role_required("admin")
 def list_users():
     args = PaginationSchema().load(request.args)
-    per_page = min(args["per_page"], 100)
+    per_page = args["per_page"]
     query = User.query.order_by(User.id)
     total = query.count()
     users = query.offset((args["page"] - 1) * per_page).limit(per_page).all()

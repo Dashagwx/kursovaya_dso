@@ -17,7 +17,7 @@ services:
   app:
     <<: *app
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -25,6 +25,14 @@ services:
   worker:
     <<: *app
     command: ["celery", "-A", "celery_worker.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    healthcheck:
+      # Ask the worker through the broker whether it is alive. Exec form
+      # (no shell) so the check itself does not trigger Falco shell rules.
+      test: ["CMD", "celery", "-A", "celery_worker.celery", "inspect", "ping", "--timeout", "5"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
     depends_on:
       app: {condition: service_healthy}
 
@@ -32,6 +40,8 @@ services:
     <<: *app
     command: ["celery", "-A", "celery_worker.celery", "beat", "--loglevel=INFO",
               "--schedule", "/tmp/celerybeat-schedule"]
+    healthcheck:
+      disable: true   # image HEALTHCHECK is for the HTTP API only
     depends_on:
       app: {condition: service_healthy}
 

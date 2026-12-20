@@ -97,3 +97,21 @@ def incr_counter(key: str, window_seconds: int) -> int:
     new_value = int(value) + 1
     _memory[key] = (expires, str(new_value))
     return new_value
+
+
+def get_counter(key: str) -> int:
+    raw = _get(key)
+    try:
+        return int(raw) if raw else 0
+    except ValueError:
+        return 0
+
+
+def reset_counter(key: str) -> None:
+    if _client is not None:
+        try:
+            _client.delete(key)
+            return
+        except redis.RedisError as exc:
+            log.warning("redis delete failed: %s", exc)
+    _memory.pop(key, None)
