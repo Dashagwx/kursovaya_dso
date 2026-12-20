@@ -45,7 +45,7 @@ jobs:
           docker run --rm -e TRIVY_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
             "$TRIVY_IMAGE" image --severity CRITICAL,HIGH --ignore-unfixed "$IMAGE" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: hashFiles('reports/trivy-nightly.sarif') != ''
         with:
           sarif_file: reports/trivy-nightly.sarif
