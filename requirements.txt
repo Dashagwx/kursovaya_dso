@@ -11,8 +11,11 @@ PyJWT==2.15.0
 Flask-Cors==6.0.0
 marshmallow==3.26.2
 psycopg2-binary==2.9.10
-redis==5.2.1
+redis==6.1.0
 celery==5.4.0
+# Transitive dependency of celery, pinned explicitly: an unpinned kombu 5.7
+# required redis-py >= 6.1 and broke the worker (pipeline run on fix/security).
+kombu==5.7.0
 requests==2.33.0
 urllib3==2.8.0
 idna==3.15
