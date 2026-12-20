@@ -81,3 +81,12 @@ def test_a5_callback_to_internal_address_is_blocked():
 def test_nul_characters_are_rejected(client, alice):
     resp = client.patch("/api/users/me", json={"full_name": "a\x00b"}, headers=alice)
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("signature", ["", "zz", "é" * 64, "\u00a0", "A" * 64, "0" * 63])
+def test_a8_malformed_signature_is_rejected_not_crashing(client, signature):
+    # Found by Schemathesis: a non-ASCII X-Signature crashed compare_digest -> 500.
+    resp = client.post("/api/payments/webhook",
+                       json={"payment_id": "x", "order_id": 1, "status": "failed", "amount": "1"},
+                       headers={"X-Signature": signature.encode("utf-8").decode("latin-1")})
+    assert resp.status_code == 401

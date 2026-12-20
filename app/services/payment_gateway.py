@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import logging
+import re
 import uuid
 from decimal import Decimal
 
@@ -74,13 +75,21 @@ def refresh_payment(payment_id: int) -> str:
     return payment.status
 
 
+_SIGNATURE_RE = re.compile(r"[0-9a-f]{64}")
+
+
 def verify_webhook_signature(body: bytes, signature: str | None) -> bool:
-    """Check the HMAC-SHA256 signature sent by the provider."""
+    """Check the HMAC-SHA256 signature sent by the provider.
+
+    The header is validated as 64 lowercase hex characters BEFORE comparing:
+    found by fuzzing - hmac.compare_digest() raises TypeError for a str with
+    non-ASCII characters, which turned a forged header into HTTP 500.
+    """
     secret = current_app.config.get("PAYMENT_WEBHOOK_SECRET", "")
-    if not secret or not signature:
+    if not secret or not signature or not _SIGNATURE_RE.fullmatch(signature):
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected.encode("ascii"), signature.encode("ascii"))
 
 
 def amounts_match(payment: Payment, amount: Decimal) -> bool:
