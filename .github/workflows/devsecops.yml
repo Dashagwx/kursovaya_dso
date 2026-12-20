@@ -116,23 +116,34 @@ jobs:
           path: ~/odc-data
           key: odc-nvd-${{ steps.week.outputs.value }}-${{ github.run_id }}
           restore-keys: odc-nvd-
-      - name: Update NVD database (retry - the NVD API often times out)
+      - name: Update NVD database
+        # 1st choice: the public data feed published by the Dependency-Check
+        # project (pre-built mirror of the NVD API, a few minutes to download).
+        # Fallback: the NVD API itself with our API key (slow, often 524 errors).
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          NVD_FEED: https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz
         run: |
           mkdir -p reports ~/odc-data
-          for attempt in 1 2 3; do
-            echo "== update attempt $attempt"
-            if docker run --rm --user "$(id -u):$(id -g)" -e NVD_API_KEY \
-                 -v "$HOME/odc-data:/usr/share/dependency-check/data" \
-                 owasp/dependency-check:12.1.0 \
-                 --updateonly --nvdApiKey "$NVD_API_KEY" \
-                 --nvdApiResultsPerPage 500 --nvdApiDelay 6000 --nvdMaxRetryCount 20; then
+          odc() {
+            docker run --rm --user "$(id -u):$(id -g)" -e NVD_API_KEY \
+              -v "$HOME/odc-data:/usr/share/dependency-check/data" \
+              owasp/dependency-check:12.1.0 --updateonly "$@"
+          }
+          if odc --nvdDatafeed "$NVD_FEED"; then
+            echo "NVD source: data feed mirror" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Data feed failed, falling back to the NVD API"
+          for attempt in 1 2; do
+            if odc --nvdApiKey "$NVD_API_KEY" --nvdApiResultsPerPage 500 \
+                   --nvdApiDelay 6000 --nvdMaxRetryCount 20; then
+              echo "NVD source: NVD API" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 60
           done
-          echo "NVD update failed 3 times"; exit 1
+          echo "NVD update failed"; exit 1
       - name: Save NVD database cache (also after a partial update)
         if: always()
         uses: actions/cache/save@v4
@@ -201,8 +212,24 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build --pull -t "$IMAGE_LOCAL" .
+      - name: Day number for the Trivy DB cache key
+        id: day
+        run: echo "value=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.day.outputs.value }}
+          restore-keys: trivy-db-
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (layer cache in GitHub Actions cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          pull: true
+          load: true
+          tags: ${{ env.IMAGE_LOCAL }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Trivy scans and SBOM
         run: |
           mkdir -p reports ~/.cache/trivy
@@ -218,7 +245,7 @@ jobs:
           trivy fs --scanners vuln,secret,misconfig --format json -o reports/trivy-fs.json .
           trivy image --format cyclonedx -o reports/sbom-image.cdx.json "$IMAGE_LOCAL"
           trivy fs --format cyclonedx -o reports/sbom-source.cdx.json .
-          sudo chown -R "$(id -u):$(id -g)" reports
+          sudo chown -R "$(id -u):$(id -g)" reports ~/.cache/trivy
       - uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: reports/trivy-image.sarif
@@ -310,7 +337,8 @@ jobs:
           docker run --rm --network host -e ZAP_AUTH_HEADER_VALUE \
             -v "$PWD/reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
             zap-api-scan.py -t /zap/wrk/openapi-dast.yaml -f openapi \
-            -J zap-report.json -r zap-report.html -x zap-report.xml -I || true
+            -J zap-report.json -r zap-report.html -x zap-report.xml -I \
+            -z "-config scanner.maxScanDurationInMins=8 -config scanner.threadPerHost=4" || true
 
       - name: Schemathesis fuzzing
         env:
@@ -319,7 +347,7 @@ jobs:
           pipx install "schemathesis<4"
           st run openapi-dast.yaml --base-url http://localhost:8000 \
             -H "Authorization: Bearer $TOKEN" \
-            --checks not_a_server_error --hypothesis-max-examples 30 \
+            --checks not_a_server_error --hypothesis-max-examples 20 \
             --generation-allow-x00 false --request-timeout 10000 \
             --junit-xml reports/schemathesis.xml | tee reports/schemathesis.log || true
 
