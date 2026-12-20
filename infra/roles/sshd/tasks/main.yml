@@ -4,6 +4,12 @@
     name: openssh-server
     state: present
 
+- name: Privilege separation directory (needed by "sshd -t" before first start)
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    mode: "0755"
+
 - name: Hardened sshd configuration (keys only, no root login)
   ansible.builtin.template:
     src: 10-hardening.conf.j2

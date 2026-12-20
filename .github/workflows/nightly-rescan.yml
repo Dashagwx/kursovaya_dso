@@ -1,0 +1,52 @@
+# Daily re-scan of the released image and dependencies against fresh
+# vulnerability databases (GOST R 56939-2024, 5.23 response to vulnerability
+# information and 5.24 vulnerability search during operation).
+name: Nightly re-scan
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.58.1
+  TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
+
+jobs:
+  rescan:
+    name: Re-scan released image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy scan of ghcr.io image (latest release)
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          mkdir -p reports
+          IMAGE="ghcr.io/${REPO,,}:latest"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          if ! docker pull "$IMAGE"; then
+            echo "No released image yet - nothing to re-scan." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          docker run --rm -e TRIVY_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/work" -w /work "$TRIVY_IMAGE" image --format sarif \
+            -o reports/trivy-nightly.sarif "$IMAGE"
+          docker run --rm -e TRIVY_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
+            "$TRIVY_IMAGE" image --severity CRITICAL,HIGH --ignore-unfixed "$IMAGE" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: github/codeql-action/upload-sarif@v3
+        if: hashFiles('reports/trivy-nightly.sarif') != ''
+        with:
+          sarif_file: reports/trivy-nightly.sarif
+          category: trivy-nightly

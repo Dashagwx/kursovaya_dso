@@ -50,7 +50,9 @@ def create_app(config_name: str = "default") -> Flask:
     with app.app_context():
         db.create_all()
         # Do not share pooled connections with forked gunicorn workers.
-        db.engine.dispose()
+        # (In tests the in-memory SQLite database lives in that connection.)
+        if not app.config.get("TESTING"):
+            db.engine.dispose()
 
     return app
 

@@ -8,3 +8,8 @@ coverage.xml
 reports/
 .vagrant/
 *.retry
+.scannerwork/
+.sonar/
+openapi-dast.yaml
+docker-compose.ci.yml
+image.tar.gz

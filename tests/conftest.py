@@ -1,6 +1,6 @@
 import pytest
 
-from app import create_app
+from app import cache, create_app
 from app.extensions import db
 from app.models import User
 
@@ -8,6 +8,7 @@ from app.models import User
 @pytest.fixture()
 def app():
     application = create_app("test")
+    cache._memory.clear()
     with application.app_context():
         yield application
         db.session.remove()
