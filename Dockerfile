@@ -1,10 +1,14 @@
 # Application image.
 # NOTE (coursework): this is the VULNERABLE version used in the first
 # pipeline run. Problems Trivy / Checkov are expected to report:
-#   I4  old Debian base (bullseye) with known OS CVEs, tag not pinned by digest
+#   I4  outdated base image (Python 3.11.4 / Debian 12 from mid-2023) with
+#       known OS and interpreter CVEs, tag not pinned by digest.
+#       (python:3.11-slim-bullseye was used first, but Debian 11 reached end
+#       of life and its security repository is gone - the build itself broke,
+#       which is exactly why EOL bases must be detected early.)
 #   I5  container runs as root, no HEALTHCHECK, ADD instead of COPY,
 #       pip cache kept in the image
-FROM python:3.11-slim-bullseye
+FROM python:3.11.4-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

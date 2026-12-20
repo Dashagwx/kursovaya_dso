@@ -110,24 +110,43 @@ jobs:
       - name: Week number for the NVD cache key
         id: week
         run: echo "value=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Restore NVD database cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/odc-data
-          key: odc-nvd-${{ steps.week.outputs.value }}
+          key: odc-nvd-${{ steps.week.outputs.value }}-${{ github.run_id }}
           restore-keys: odc-nvd-
-      - name: Run OWASP Dependency-Check
+      - name: Update NVD database (retry - the NVD API often times out)
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           mkdir -p reports ~/odc-data
+          for attempt in 1 2 3; do
+            echo "== update attempt $attempt"
+            if docker run --rm --user "$(id -u):$(id -g)" -e NVD_API_KEY \
+                 -v "$HOME/odc-data:/usr/share/dependency-check/data" \
+                 owasp/dependency-check:12.1.0 \
+                 --updateonly --nvdApiKey "$NVD_API_KEY" \
+                 --nvdApiResultsPerPage 500 --nvdApiDelay 6000 --nvdMaxRetryCount 20; then
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "NVD update failed 3 times"; exit 1
+      - name: Save NVD database cache (also after a partial update)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/odc-data
+          key: odc-nvd-${{ steps.week.outputs.value }}-${{ github.run_id }}
+      - name: Run OWASP Dependency-Check (offline, on the updated database)
+        run: |
           docker run --rm --user "$(id -u):$(id -g)" \
-            -e NVD_API_KEY \
             -v "$PWD:/src:ro" -v "$PWD/reports:/report" \
             -v "$HOME/odc-data:/usr/share/dependency-check/data" \
             owasp/dependency-check:12.1.0 \
             --scan /src/requirements.txt --project secure-shop-api \
-            --enableExperimental --disableOssIndex \
-            --nvdApiKey "$NVD_API_KEY" \
+            --enableExperimental --disableOssIndex --noupdate \
             --format JSON --format SARIF --format HTML --out /report
       - uses: github/codeql-action/upload-sarif@v3
         with:

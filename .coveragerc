@@ -1,0 +1,4 @@
+[run]
+source = app
+# Relative paths let SonarQube (running in a container) match coverage to files.
+relative_files = True
