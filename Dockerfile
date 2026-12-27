@@ -3,7 +3,7 @@
 #             base image updates proposed weekly by Dependabot.
 #   I5 fixed: non-root user, HEALTHCHECK, COPY instead of ADD, no pip/curl/psql
 #             in the runtime image (nothing to install tools with at runtime).
-FROM python:3.12-slim-trixie AS build
+FROM python:3.15-slim-trixie AS build
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -13,7 +13,7 @@ COPY requirements.txt .
 RUN pip install --prefix=/install -r requirements.txt
 
 
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
